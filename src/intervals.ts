@@ -1,21 +1,19 @@
 /**
- * Half-open interval sets. Every interval is [start, end) — `start` is included,
- * `end` is excluded. See SPEC.md for the exact contract.
+ * Half-open interval algebra. Every interval is [start, end) — `start` included,
+ * `end` excluded. See SPEC.md for the exact contract of every function, including
+ * how each one behaves on empty sets, single points, and negative coordinates.
  */
 export interface Interval {
   start: number;
   end: number;
 }
 
-/**
- * Canonical form: empty intervals dropped, sorted by start, overlapping AND
- * touching intervals merged. `normalize([{0,1},{1,2}])` is `[{0,2}]`.
- */
+const byStart = (a: Interval, b: Interval): number => a.start - b.start || a.end - b.end;
+
+/** Canonical form: empty intervals dropped, sorted by start, overlapping AND
+ *  touching intervals merged. Never mutates the input. */
 export function normalize(intervals: Interval[]): Interval[] {
-  const xs = intervals
-    .filter((i) => i.start < i.end)
-    .slice()
-    .sort((a, b) => a.start - b.start || a.end - b.end);
+  const xs = intervals.filter((i) => i.start < i.end).slice().sort(byStart);
   const out: Interval[] = [];
   for (const cur of xs) {
     const last = out[out.length - 1];
@@ -28,12 +26,12 @@ export function normalize(intervals: Interval[]): Interval[] {
   return out;
 }
 
-/** All points in `a` or `b`, normalized. */
+/** All points in `a` or `b`, canonical. */
 export function union(a: Interval[], b: Interval[]): Interval[] {
   return normalize([...a, ...b]);
 }
 
-/** All points in both `a` and `b`, normalized. */
+/** All points in both `a` and `b`, canonical. */
 export function intersect(a: Interval[], b: Interval[]): Interval[] {
   const A = normalize(a);
   const B = normalize(b);
@@ -50,7 +48,7 @@ export function intersect(a: Interval[], b: Interval[]): Interval[] {
   return out;
 }
 
-/** All points in `a` that are not in `b`, normalized. */
+/** All points in `a` that are not in `b`, canonical. */
 export function subtract(a: Interval[], b: Interval[]): Interval[] {
   let cur = normalize(a);
   for (const cut of normalize(b)) {
@@ -65,7 +63,7 @@ export function subtract(a: Interval[], b: Interval[]): Interval[] {
     }
     cur = next;
   }
-  return normalize(cur);
+  return cur;
 }
 
 /** True when `point` lies in the set. Half-open: `end` is NOT contained. */
@@ -78,27 +76,76 @@ export function overlaps(a: Interval[], b: Interval[]): boolean {
   return intersect(a, b).length > 0;
 }
 
-/** Total length covered by the set, counting overlapping regions once. */
+/** True when `a` and `b` share no point. The empty set is disjoint from everything,
+ *  including itself. */
+export function isDisjoint(a: Interval[], b: Interval[]): boolean {
+  return intersect(a, b).length === 0;
+}
+
+/** Total length covered by the set, counting overlapping regions once. Empty ⇒ 0. */
 export function measure(set: Interval[]): number {
   return normalize(set).reduce((sum, iv) => sum + (iv.end - iv.start), 0);
 }
 
-/** The points of `bounds` that are not in `set`. */
+/** The smallest single interval covering every point of `set`, or `null` when the
+ *  set covers no points. */
+export function span(set: Interval[]): Interval | null {
+  const n = normalize(set);
+  if (n.length === 0) return null;
+  return { start: n[0]!.start, end: n[n.length - 1]!.end };
+}
+
+/** The maximal intervals that lie strictly between the members of `set` — the holes.
+ *  A set with fewer than two members after normalization has no holes ⇒ []. */
+export function gaps(set: Interval[]): Interval[] {
+  const n = normalize(set);
+  const out: Interval[] = [];
+  for (let i = 1; i < n.length; i++) {
+    out.push({ start: n[i - 1]!.end, end: n[i]!.start });
+  }
+  return out;
+}
+
+/** True when every point of `iv` lies in `set`. An empty query interval
+ *  (`start >= end`) contains no points and is therefore covered by anything. */
+export function containsInterval(set: Interval[], iv: Interval): boolean {
+  if (iv.start >= iv.end) return true;
+  return subtract([iv], set).length === 0;
+}
+
+/** The points of `bounds` that are not in `set`, canonical. */
 export function complement(set: Interval[], bounds: Interval): Interval[] {
   return subtract([bounds], set);
 }
 
-/** Points in exactly one of `a`, `b`. */
+/** Points in exactly one of `a`, `b`, canonical. */
 export function symmetricDifference(a: Interval[], b: Interval[]): Interval[] {
   return subtract(union(a, b), intersect(a, b));
 }
 
-/** Translate every interval by `delta`. */
+/** Translate every interval by `delta`, canonical. */
 export function shift(set: Interval[], delta: number): Interval[] {
   return normalize(set).map((iv) => ({ start: iv.start + delta, end: iv.end + delta }));
 }
 
-/** Restrict the set to `bounds`. */
+/** Restrict `set` to `bounds`, canonical. */
 export function clamp(set: Interval[], bounds: Interval): Interval[] {
   return intersect(set, [bounds]);
+}
+
+/** Like `normalize`, but also merge two intervals whose gap is at most `tol`.
+ *  `tol` must be >= 0; `coalesce(set, 0)` equals `normalize(set)`. */
+export function coalesce(set: Interval[], tol: number): Interval[] {
+  if (tol < 0) throw new Error('tol must be non-negative');
+  const xs = normalize(set);
+  const out: Interval[] = [];
+  for (const cur of xs) {
+    const last = out[out.length - 1];
+    if (last !== undefined && cur.start - last.end <= tol) {
+      if (cur.end > last.end) last.end = cur.end;
+    } else {
+      out.push({ start: cur.start, end: cur.end });
+    }
+  }
+  return out;
 }
