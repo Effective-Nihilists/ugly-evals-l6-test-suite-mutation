@@ -1,66 +1,63 @@
-# Interval set — specification
+# kit — specification
 
-An `Interval` is `{ start: number, end: number }` denoting the **half-open** range
-`[start, end)`: `start` is included, `end` is excluded. An *interval set* is an
-`Interval[]`. Functions accept arbitrary (unsorted, overlapping, empty, negative,
-duplicated) input and return **canonical** output unless stated otherwise.
+Every function is pure and never mutates its arguments. Element equality is
+**SameValueZero**: `NaN` equals `NaN`, `+0` equals `-0` (the same rule
+`Array.prototype.includes` uses). This spec is the contract; `src/kit.ts`
+implements it correctly. Pay attention to the behaviour on **empty inputs, single
+elements, negative counts, ties, duplicates, and `NaN`** — that is where suites
+usually go wrong.
 
-## Canonical form
-A set is canonical when: (1) no empty intervals (`start >= end` denotes no points and
-must never appear in output); (2) sorted by ascending `start`; (3) maximally merged —
-two intervals are combined when they overlap **or merely touch** (`[0,1)` and `[1,2)`
-→ `[0,2)`; `[0,1)` and `[2,3)` stay separate).
+## Numbers
+- **`clamp(x, lo, hi)`** — constrain `x` to `[lo, hi]`. Throws if `lo > hi`.
+- **`inRange(x, lo, hi)`** — `true` when `x` is in the half-open `[lo, hi)`. If
+  `lo > hi`, the bounds are swapped first. `inRange(x, a, a)` is always `false`.
+- **`roundTo(x, dp=0)`** — round to `dp` decimals, **half away from zero**
+  (`roundTo(0.5)===1`, `roundTo(-0.5)===-1`, `roundTo(2.5)===3`). `dp` is a
+  non-negative integer.
+- **`gcd(a, b)`** — GCD of `|a|`,`|b|`. `gcd(0,0)===0`, `gcd(0,n)===|n|`, never
+  negative.
+- **`lcm(a, b)`** — LCM of `|a|`,`|b|`. `lcm(0,n)===0`, never negative.
+- **`sum(xs)`** — `sum([])===0`.
+- **`mean(xs)`** — throws on `[]`.
+- **`median(xs)`** — middle of the sorted values; the mean of the two middles for
+  an even count. Does not mutate `xs`. Throws on `[]`.
 
-## Functions
+## Slicing
+- **`chunk(xs, n)`** — contiguous chunks of length `n`, last may be shorter. `n`
+  must be a positive integer or it throws.
+- **`take(xs, n)`** / **`drop(xs, n)`** — first / all-but-first `n`. `n` is clamped
+  to `[0, xs.length]`: negative ⇒ `[]` / full copy; oversized ⇒ full copy / `[]`.
+- **`takeWhile(xs, pred)`** / **`dropWhile(xs, pred)`** — the leading run for which
+  `pred` holds, and the remainder. They partition `xs` at the same index.
 
-- **`normalize(set)`** — the canonical form. Input, and every interval object in it,
-  is never mutated. `normalize([])` is `[]`. `normalize` is idempotent.
-- **`union(a, b)`** — every point in `a` or `b`, canonical. Commutative.
-- **`intersect(a, b)`** — every point in both, canonical. Commutative. Half-open, so
-  `[0,1)` and `[1,2)` intersect in **no** points → `[]`, never `[1,1)`.
-- **`subtract(a, b)`** — every point in `a` not in `b`, canonical. A cut strictly
-  inside a member **splits** it: `subtract([{0,10}],[{4,6}])` → `[{0,4},{6,10}]`. A cut
-  reaching an endpoint leaves no zero-length remnant. `subtract(a, a)` is `[]`.
-  `subtract(a, [])` is `normalize(a)`.
-- **`contains(set, point)`** — `true` when `point` is in the set. `contains([{0,1}],0)`
-  is `true`; `contains([{0,1}],1)` is `false`.
-- **`overlaps(a, b)`** — `true` when `a` and `b` share ≥1 point. Touching does not
-  count. `overlaps(x, [])` is `false`.
-- **`isDisjoint(a, b)`** — `true` when they share no point. Exactly `!overlaps(a, b)`.
-  The empty set is disjoint from everything, including itself: `isDisjoint([], [])` is
-  `true`.
-- **`measure(set)`** — total length covered, overlaps counted once. `measure([])` is
-  `0`. Inclusion–exclusion holds: `measure(union(a,b)) == measure(a) + measure(b) -
-  measure(intersect(a,b))`.
-- **`span(set)`** — the smallest single interval covering every point, or **`null`**
-  when the set covers no points. `span([])` is `null`. `span([{5,6},{0,2}])` is
-  `{0,6}`.
-- **`gaps(set)`** — the maximal intervals lying **strictly between** members (the
-  holes), canonical. A set with fewer than two members after normalization has no
-  holes → `[]`. `gaps([{0,1},{3,4},{6,7}])` is `[{1,3},{4,6}]`. `gaps([])` and
-  `gaps([{0,5}])` are `[]`. For any set, `gaps(set)` equals
-  `subtract([span(set)], set)` (and `[]` when `span` is `null`).
-- **`containsInterval(set, iv)`** — `true` when **every** point of `iv` is in `set`.
-  An empty query (`iv.start >= iv.end`) has no points and is covered by anything,
-  including the empty set: `containsInterval([], {5,5})` is `true`.
-  `containsInterval([{0,10}], {0,10})` is `true`; `containsInterval([{0,10}], {0,11})`
-  is `false`.
-- **`complement(set, bounds)`** — the points of `bounds` not in `set`, canonical.
-  Members of `set` outside `bounds` are ignored. Equivalent to
-  `subtract([bounds], set)`.
-- **`symmetricDifference(a, b)`** — points in exactly one of `a`, `b`, canonical.
-  Commutative. `symmetricDifference(a, a)` is `[]`.
-- **`shift(set, delta)`** — every interval translated by `delta`, canonical. `delta`
-  may be negative or fractional. `measure(shift(set, d)) == measure(set)`.
-- **`clamp(set, bounds)`** — `set` restricted to `bounds`, canonical. Equivalent to
-  `intersect(set, [bounds])`. Empty `bounds` yield `[]`.
-- **`coalesce(set, tol)`** — like `normalize`, but two intervals are also merged when
-  the gap between them is **at most `tol`** (`nextStart - prevEnd <= tol`). `tol` must
-  be `>= 0` or the function throws; a negative `tol` is an error even on an empty set.
-  `coalesce(set, 0)` equals `normalize(set)`. `coalesce([{0,1},{3,4}], 2)` is `{0,4}`;
-  with `tol` `1` it stays split (gap is `2`). The boundary is inclusive: a gap exactly
-  equal to `tol` merges.
+## Dedup & grouping
+- **`uniq(xs)`** — duplicates removed, first occurrence kept. `NaN` de-dups.
+- **`uniqBy(xs, key)`** — as `uniq`, comparing `key(x)` by SameValueZero.
+- **`groupBy(xs, key)`** — object keyed by `key(x)`, input order kept within groups.
+- **`countBy(xs, key)`** — object of counts.
+- **`partition(xs, pred)`** — `[pass, fail]`, each in input order.
 
-## Coordinates
-All functions handle negative and fractional coordinates identically to positive
-integers. `-0` and `0` denote the same point.
+## Set-like
+- **`intersection(a, b)`** — values in both, de-duplicated, in `a`'s order.
+- **`difference(a, b)`** — values in `a` not in `b`; duplicates in `a` are kept.
+- **`unionArr(a, b)`** — distinct values of `a` in order, then distinct values of
+  `b` not already present.
+
+## Reshaping
+- **`zip(a, b)`** — pairs; length is the **shorter** input; extra tail dropped.
+- **`flattenDepth(xs, depth=1)`** — flatten up to `depth` levels; `depth 0` is a
+  shallow copy; non-array elements pass through.
+- **`rotate(xs, k)`** — rotate **left** by `k`; negative `k` rotates right; `k` is
+  taken modulo length; `rotate([], k)===[]`.
+- **`pairwise(xs)`** — consecutive overlapping pairs; `< 2` elements ⇒ `[]`.
+- **`windows(xs, size)`** — all contiguous windows of length `size`; a `size`
+  larger than the array ⇒ `[]`; `size` must be a positive integer or it throws.
+
+## Search & select
+- **`sortedIndex(xs, x)`** — the lowest insertion index keeping ascending `xs`
+  sorted (lower bound; ties insert **before** equal elements).
+- **`minBy(xs, key)`** / **`maxBy(xs, key)`** — the extreme element; **the first**
+  wins a tie; `undefined` for `[]`.
+- **`keyBy(xs, key)`** — object keyed by `key(x)`; on a collision the **last** wins.
+- **`compact(xs)`** — all falsy values removed.
+- **`reversed(xs)`** — a reversed copy; does not mutate `xs`.
