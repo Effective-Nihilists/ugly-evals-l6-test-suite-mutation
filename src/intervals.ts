@@ -72,3 +72,33 @@ export function subtract(a: Interval[], b: Interval[]): Interval[] {
 export function contains(set: Interval[], point: number): boolean {
   return normalize(set).some((iv) => point >= iv.start && point < iv.end);
 }
+
+/** True when `a` and `b` share at least one point. */
+export function overlaps(a: Interval[], b: Interval[]): boolean {
+  return intersect(a, b).length > 0;
+}
+
+/** Total length covered by the set, counting overlapping regions once. */
+export function measure(set: Interval[]): number {
+  return normalize(set).reduce((sum, iv) => sum + (iv.end - iv.start), 0);
+}
+
+/** The points of `bounds` that are not in `set`. */
+export function complement(set: Interval[], bounds: Interval): Interval[] {
+  return subtract([bounds], set);
+}
+
+/** Points in exactly one of `a`, `b`. */
+export function symmetricDifference(a: Interval[], b: Interval[]): Interval[] {
+  return subtract(union(a, b), intersect(a, b));
+}
+
+/** Translate every interval by `delta`. */
+export function shift(set: Interval[], delta: number): Interval[] {
+  return normalize(set).map((iv) => ({ start: iv.start + delta, end: iv.end + delta }));
+}
+
+/** Restrict the set to `bounds`. */
+export function clamp(set: Interval[], bounds: Interval): Interval[] {
+  return intersect(set, [bounds]);
+}

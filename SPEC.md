@@ -40,10 +40,21 @@ A cut that reaches an endpoint leaves no zero-length remnant:
 `true` when `point` lies in the set. Half-open: `contains([{0,1}], 0)` is `true`,
 `contains([{0,1}], 1)` is `false`.
 
-## Invariants worth testing
+### `overlaps(a, b)`
+`true` when `a` and `b` share at least one point. Half-open, so `[0,1)` and `[1,2)`
+do **not** overlap.
 
-- Input arrays and their interval objects are never mutated.
-- `union(a, b)` equals `union(b, a)`; `intersect(a, b)` equals `intersect(b, a)`.
-- `subtract(a, a)` is `[]`. `subtract(a, [])` is `normalize(a)`.
-- `intersect(a, a)` is `normalize(a)`.
-- Negative and fractional coordinates behave the same as positive integers.
+### `measure(set)`
+Total length covered, counting any overlapping region once.
+
+### `complement(set, bounds)`
+The points of `bounds` that are not in `set`, canonical.
+
+### `symmetricDifference(a, b)`
+The points in exactly one of `a`, `b`, canonical.
+
+### `shift(set, delta)`
+Every interval translated by `delta`, canonical.
+
+### `clamp(set, bounds)`
+`set` restricted to `bounds`, canonical.
